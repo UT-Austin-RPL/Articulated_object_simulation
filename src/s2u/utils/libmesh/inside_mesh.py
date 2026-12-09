@@ -16,8 +16,23 @@ class MeshIntersector:
         self.resolution = resolution
         self.bbox_min = triangles.reshape(3 * n_tri, 3).min(axis=0)
         self.bbox_max = triangles.reshape(3 * n_tri, 3).max(axis=0)
+
+        bbox_min = np.asarray(self.bbox_min, dtype=np.float64)
+        bbox_max = np.asarray(self.bbox_max, dtype=np.float64)  
+
+        bbox_extent = bbox_max - bbox_min
+        bbox_center = (bbox_min + bbox_max) * 0.5
+        if not np.all(np.isfinite(bbox_extent)) or np.any(bbox_extent < 0):
+            raise ValueError("Invalid mesh bounding box.")
+
+        min_extent = max(float(np.max(bbox_extent)) * 1e-6, 1e-8)
+        bbox_extent = np.maximum(bbox_extent, min_extent)
+
+        self.bbox_min = bbox_center - bbox_extent * 0.5
+        self.bbox_max = bbox_center + bbox_extent * 0.5
+
         # Tranlate and scale it to [0.5, self.resolution - 0.5]^3
-        self.scale = (resolution - 1) / (self.bbox_max - self.bbox_min)
+        self.scale = (resolution - 1) / bbox_extent
         self.translate = 0.5 - self.scale * self.bbox_min
 
         self._triangles = triangles = self.rescale(triangles)
@@ -56,41 +71,41 @@ class MeshIntersector:
             points_intersect, triangles_intersect)
 
         # Count number of intersections in both directions
-        # smaller_depth = depth_intersect >= points_intersect[:, 2] * abs_n_2
-        # bigger_depth = depth_intersect < points_intersect[:, 2] * abs_n_2
-        # points_indices_0 = points_indices[smaller_depth]
-        # points_indices_1 = points_indices[bigger_depth]
+        smaller_depth = depth_intersect >= points_intersect[:, 2] * abs_n_2
+        bigger_depth = depth_intersect < points_intersect[:, 2] * abs_n_2
+        points_indices_0 = points_indices[smaller_depth]
+        points_indices_1 = points_indices[bigger_depth]
 
-        # nintersect0 = np.bincount(points_indices_0, minlength=points.shape[0])
-        # nintersect1 = np.bincount(points_indices_1, minlength=points.shape[0])
+        nintersect0 = np.bincount(points_indices_0, minlength=points.shape[0])
+        nintersect1 = np.bincount(points_indices_1, minlength=points.shape[0])
         
         # # Check if point contained in mesh
-        # mod4_nintersect0 = np.mod(nintersect0, 4)
-        # mod4_nintersect1 = np.mod(nintersect1, 4)
+        mod4_nintersect0 = np.mod(nintersect0, 4)
+        mod4_nintersect1 = np.mod(nintersect1, 4)
 
-        # single_inside = (np.mod(mod4_nintersect0, 2) == 1) & (np.mod(mod4_nintersect1, 2) == 1) # 11, 13, 31, 33
-        # single_outside = (np.mod(mod4_nintersect0, 2) == 0) & (np.mod(mod4_nintersect1, 2) == 0) # 00, 02, 20, 22
-        # double_inside = (mod4_nintersect0 == 2) & (mod4_nintersect1 == 2) # 22
-        # double_outside = (mod4_nintersect0 == 0) & (mod4_nintersect1 == 0) # 00
+        single_inside = (np.mod(mod4_nintersect0, 2) == 1) & (np.mod(mod4_nintersect1, 2) == 1) # 11, 13, 31, 33
+        single_outside = (np.mod(mod4_nintersect0, 2) == 0) & (np.mod(mod4_nintersect1, 2) == 0) # 00, 02, 20, 22
+        double_inside = (mod4_nintersect0 == 2) & (mod4_nintersect1 == 2) # 22
+        double_outside = (mod4_nintersect0 == 0) & (mod4_nintersect1 == 0) # 00
 
-        # inside = single_inside | double_inside
-        # outside = ~inside & single_outside
+        inside = single_inside | double_inside
+        outside = ~inside & single_outside
         # if double_inside(22) is True, single_outside(22) will be ignored
         # that means single_outside(22) will be wrongly classified as double_inside
         # acceptable simplification?
         
-        # uncertain = ~(inside | outside)
-        # if uncertain.any():
-        # print(f'Warning: {uncertain.sum()} points have uncertain occupancy labels.')
-        # contains[mask] = inside
-
-        contains1 = (np.mod(nintersect0, 4) != 0)
-        contains2 = (np.mod(nintersect1, 4) != 0)
-
-        uncertain = (contains1 != contains2)
+        uncertain = ~(inside | outside)
         if uncertain.any():
             print(f'Warning: {uncertain.sum()} points have uncertain occupancy labels.')
-        contains[mask] = contains1 & contains2
+        contains[mask] = inside
+
+        # contains1 = (np.mod(nintersect0, 4) != 0)
+        # contains2 = (np.mod(nintersect1, 4) != 0)
+
+        # uncertain = (contains1 != contains2)
+        # if uncertain.any():
+        #     print(f'Warning: {uncertain.sum()} points have uncertain occupancy labels.')
+        # contains[mask] = contains1 & contains2
         return contains
 
     def compute_intersection_depth(self, points, triangles):
