@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 from tqdm import tqdm
 import multiprocessing as mp
+import pybullet
 
 from tqdm import tqdm
 import numpy as np
@@ -100,23 +101,52 @@ def main(args, rank):
     if rank == 0:
         print(f'Number of objects: {len(sim.object_urdfs)}')
     
-    for _ in range(scenes_per_worker):
-        
-        sim.reset(canonical=args.canonical)
+    generated = 0
+    failed_count = 0
+    consecutive_failures = 0
+    max_consecutive_failures = max(100, len(sim.object_urdfs) * 2)
+
+    while generated < scenes_per_worker:
+        try:
+            sim.reset(canonical=args.canonical)
+        except pybullet.error as e:
+            if "Cannot load URDF" not in str(e):
+                raise
+            failed_count += 1
+            consecutive_failures += 1
+            urdf = sim.object_urdfs.pop(sim.object_idx)
+            sim.object_bbox.pop(sim.object_idx)
+            print(f"Process {rank} skipped unloadable URDF: {urdf}", flush=True)
+            if not sim.object_urdfs:
+                raise RuntimeError("No loadable URDF left to sample") from e
+            if consecutive_failures >= max_consecutive_failures:
+                raise RuntimeError(
+                    f"Too many consecutive URDF load failures "
+                    f"in worker {rank}."
+                ) from e
+            continue
+
+        consecutive_failures = 0
+
         object_path = str(sim.object_urdfs[sim.object_idx])
-        
-        
+
         result = collect_observations(
             sim, args)
-        
         result['object_path'] = object_path
         
         write_data(args.root, result)
-        
+
+        generated += 1
         pbar.update()
     
     pbar.close()
-    print('Process %d finished!' % rank)
+    # print('Process %d finished!' % rank)
+    print(
+        f'Process {rank} finished! '
+        f'Success: {generated}, '
+        f'URDF load failures: {failed_count}',
+        flush=True
+    )
 
 
 def get_limit(v, args):
@@ -263,10 +293,32 @@ if __name__ == "__main__":
     (args.root / "scenes").mkdir(parents=True)
     if args.num_proc > 1:
         #print(args.num_proc)
-        pool = mp.get_context("spawn").Pool(processes=args.num_proc)
-        for i in range(args.num_proc):
-            pool.apply_async(func=main, args=(args, i))
+        # pool = mp.get_context("spawn").Pool(processes=args.num_proc)
+        # for i in range(args.num_proc):
+        #     pool.apply_async(func=main, args=(args, i))
+        # pool.close()
+        # pool.join()
+
+        pool = mp.get_context("spawn").Pool(
+            processes=args.num_proc
+        )
+
+        results = [
+            pool.apply_async(main, args=(args, i))
+            for i in range(args.num_proc)
+        ]
+
         pool.close()
+
+        import traceback
+
+        for i, result in enumerate(results):
+            try:
+                result.get()
+            except Exception:
+                print(f"Worker {i} failed!", flush=True)
+                traceback.print_exc()
+
         pool.join()
     else:
         main(args, 0)

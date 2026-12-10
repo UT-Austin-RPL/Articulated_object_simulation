@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from tqdm import tqdm
 import multiprocessing as mp
+import pybullet
 
 from tqdm import tqdm
 import numpy as np
@@ -94,11 +95,16 @@ def main(args, obj_idx_list):
                                            global_scaling=args.global_scaling,
                                            dense_photo=args.dense_photo)
     for idx in obj_idx_list:
-        
-        sim.reset(idx, canonical=True)
+        try:
+            sim.reset(idx, canonical=True)
+        except pybullet.error as e:
+            if "Cannot load URDF" not in str(e):
+                raise
+            print(f"Skipped unloadable URDF: {sim.object_urdfs[idx]}", flush=True)
+            continue
+
         object_path = str(sim.object_urdfs[sim.object_idx])
-        
-        
+
         results = collect_observations(
             sim, args)
         
