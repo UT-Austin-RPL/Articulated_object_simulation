@@ -16,4 +16,4 @@
 
 python scripts/generate_data_seg.py --object-set PartNetMobility/train data/PartNetMobility/train_4K --num-scenes 4000 --pos-rot 0 --global-scaling 0.8 --num-proc 50 --sample-method mix --dense-photo
 python scripts/generate_data_seg.py --object-set PartNetMobility/val data/PartNetMobility/val_200 --num-scenes 200 --pos-rot 0 --global-scaling 0.8 --num-proc 25 --sample-method uniform --dense-photo --canonical
-python scripts/generate_data_seg_test.py --object-set PartNetMobility/test data/PartNetMobility/test_standard --pos-rot 0 --global-scaling 0.8 --dense-photo --mp
+python scripts/generate_data_seg_test.py --object-set PartNetMobility/test data/PartNetMobility/test_standard --pos-rot 0 --global-scaling 0.8 --dense-photo

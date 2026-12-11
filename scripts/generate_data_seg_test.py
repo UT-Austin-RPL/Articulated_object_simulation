@@ -111,7 +111,7 @@ def main(args, obj_idx_list):
         for result in results:
             result['object_path'] = object_path
             write_data(args.root, result)
-        print(f'Object {idx} finished! Write {len(results)} items!')
+        print(f'Object {idx} finished! Write {len(results)} items!', flush=True)
 
 
 def get_limit(v, args):
@@ -244,6 +244,8 @@ if __name__ == "__main__":
     parser.add_argument("--global-scaling", type=float, default=0.5)
     parser.add_argument("--dense-photo", action="store_true")
     parser.add_argument("--mp", action="store_true", help='mulitprocess')
+    parser.add_argument("--num-proc", type=int, default=16,
+                        help="maximum number of simultaneous worker processes")
     parser.add_argument("--pos-rot", type=int, required=True)
 
 
@@ -253,15 +255,22 @@ if __name__ == "__main__":
     else:
         args.is_syn = False
     
-    num_proc = len(glob.glob(os.path.join('data/urdfs', args.object_set, '*', '*.urdf')))
-    print(f'Number of objects: {num_proc}')
+    num_objects = len(glob.glob(os.path.join('data/urdfs', args.object_set, '*', '*.urdf')))
+    print(f'Number of objects: {num_objects}')
     (args.root / "scenes").mkdir(parents=True)
 
     if args.mp:
-        pool = mp.get_context("spawn").Pool(processes=num_proc)
-        for i in range(num_proc):
+        if args.num_proc is None:
+            n_workers = num_objects
+        else:
+            if args.num_proc < 1:
+                parser.error("--num-proc must be >= 1")
+            n_workers = min(args.num_proc, num_objects)
+        print(f'Number of processes: {n_workers}')
+        pool = mp.get_context("spawn").Pool(processes=n_workers)
+        for i in range(num_objects):
             pool.apply_async(func=main, args=(args, [i]))
         pool.close()
         pool.join()
     else:
-        main(args, range(num_proc))
+        main(args, range(num_objects))
