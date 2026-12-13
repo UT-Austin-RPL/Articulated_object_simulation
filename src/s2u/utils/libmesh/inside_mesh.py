@@ -80,32 +80,32 @@ class MeshIntersector:
         nintersect1 = np.bincount(points_indices_1, minlength=points.shape[0])
         
         # # Check if point contained in mesh
-        mod4_nintersect0 = np.mod(nintersect0, 4)
-        mod4_nintersect1 = np.mod(nintersect1, 4)
+        # mod4_nintersect0 = np.mod(nintersect0, 4)
+        # mod4_nintersect1 = np.mod(nintersect1, 4)
 
-        single_inside = (np.mod(mod4_nintersect0, 2) == 1) & (np.mod(mod4_nintersect1, 2) == 1) # 11, 13, 31, 33
-        single_outside = (np.mod(mod4_nintersect0, 2) == 0) & (np.mod(mod4_nintersect1, 2) == 0) # 00, 02, 20, 22
-        double_inside = (mod4_nintersect0 == 2) & (mod4_nintersect1 == 2) # 22
-        double_outside = (mod4_nintersect0 == 0) & (mod4_nintersect1 == 0) # 00
+        # single_inside = (np.mod(mod4_nintersect0, 2) == 1) & (np.mod(mod4_nintersect1, 2) == 1) # 11, 13, 31, 33
+        # single_outside = (np.mod(mod4_nintersect0, 2) == 0) & (np.mod(mod4_nintersect1, 2) == 0) # 00, 02, 20, 22
+        # double_inside = (mod4_nintersect0 == 2) & (mod4_nintersect1 == 2) # 22
+        # double_outside = (mod4_nintersect0 == 0) & (mod4_nintersect1 == 0) # 00
 
-        inside = single_inside | double_inside
-        outside = ~inside & single_outside
-        # if double_inside(22) is True, single_outside(22) will be ignored
-        # that means single_outside(22) will be wrongly classified as double_inside
-        # acceptable simplification?
+        # inside = single_inside | double_inside
+        # outside = ~inside & single_outside
+        # # if double_inside(22) is True, single_outside(22) will be ignored
+        # # that means single_outside(22) will be wrongly classified as double_inside
+        # # acceptable simplification?
         
-        uncertain = ~(inside | outside)
-        if uncertain.any():
-            print(f'Warning: {uncertain.sum()} points have uncertain occupancy labels.')
-        contains[mask] = inside
-
-        # contains1 = (np.mod(nintersect0, 4) != 0)
-        # contains2 = (np.mod(nintersect1, 4) != 0)
-
-        # uncertain = (contains1 != contains2)
+        # uncertain = ~(inside | outside)
         # if uncertain.any():
         #     print(f'Warning: {uncertain.sum()} points have uncertain occupancy labels.')
-        # contains[mask] = contains1 & contains2
+        # contains[mask] = inside
+
+        contains1 = (np.mod(nintersect0, 2) != 0)
+        contains2 = (np.mod(nintersect1, 2) != 0)
+
+        uncertain = (contains1 != contains2)
+        if uncertain.any():
+            print(f'Warning: {uncertain.sum()} points have uncertain occupancy labels.')
+        contains[mask] = contains1 & contains2
         return contains
 
     def compute_intersection_depth(self, points, triangles):
