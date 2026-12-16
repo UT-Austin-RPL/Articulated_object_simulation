@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # Validate Shape2Motion NPZ files for compatibility with Ditto GeoArtDatasetV0.
-# Python 3.8+, NumPy only (plus Python standard library).
+# Run in the ditto-data environment.
 
 """
 nohup python -u scripts/check_s2m_npz.py \
     data/Shape2Motion/oven_train_1K \
     --expected-count 1000 \
     --expected-source Shape2Motion/oven/train \
-    > log/check.log 2>&1 &
+    > logs/check.log 2>&1 &
 """
 
 import argparse
@@ -17,6 +17,11 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
+
+if __package__:
+    from .occupancy_checks import check_spatial, spatial_columns
+else:
+    from occupancy_checks import check_spatial, spatial_columns
 
 ARRAY_KEYS = {
     "pc_start", "pc_start_end", "pc_seg_start",
@@ -244,6 +249,7 @@ def validate_one(path, args, file_index):
         "end_transform_max_error": "",
         "errors": "",
         "warnings": "",
+        **spatial_columns(),
     }
 
     try:
@@ -464,8 +470,8 @@ def validate_one(path, args, file_index):
             row["object_path"] = object_path
             if not object_path.lower().endswith(".urdf"):
                 add_error(errors, "object_path does not point to a .urdf file")
-            elif not Path(object_path).exists():
-                add_warning(warnings, "object_path does not exist relative to current working directory")
+            elif not (args.asset_root / object_path).exists():
+                add_warning(warnings, "object_path does not exist under asset root")
             if args.expected_source and args.expected_source not in object_path.replace("\\", "/"):
                 add_error(errors, "object_path is outside expected source split {!r}".format(
                     args.expected_source))
@@ -583,6 +589,14 @@ def validate_one(path, args, file_index):
     except Exception as exc:
         add_error(errors, "GeoArtDatasetV0 dry-run failed: {}".format(exc))
 
+    if not errors:
+        try:
+            mesh_dicts = {"start": start_mesh, "end": end_mesh}
+            target_rows = {"start": joint_index + 1, "end": joint_index + 1}
+            check_spatial(arrays, mesh_dicts, target_rows, row, args, errors, warnings)
+        except Exception as exc:
+            add_error(errors, "Spatial check failed: {}".format(exc))
+
     row["errors"] = " | ".join(errors)
     row["warnings"] = " | ".join(warnings)
     row["status"] = "FAIL" if errors else ("WARN" if warnings else "PASS")
@@ -614,6 +628,8 @@ def main():
                         help="Warn if target-link occupancy has fewer points (default: 8)")
     parser.add_argument("--transform-tolerance", type=float, default=1e-4,
                         help="Maximum allowed canonicalization error (default: 1e-4)")
+    parser.add_argument("--asset-root", type=Path, default=Path(__file__).resolve().parents[1],
+                        help="Root containing the referenced data/urdfs directory")
     parser.add_argument("--output", type=Path, default=None,
                         help="CSV report path (default: dataset_root/npz_validation_report.csv)")
     args = parser.parse_args()

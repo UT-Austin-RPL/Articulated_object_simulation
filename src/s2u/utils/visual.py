@@ -148,19 +148,14 @@ def visualize_pc_screw(pc_start, pc_end, screw_axis, screw_moment):
 #########
 
 def as_mesh(scene_or_mesh):
-    """
-    Convert a possible scene to a mesh.
-    The returned mesh has only vertex and face data.
-    """
-    if isinstance(scene_or_mesh, trimesh.Scene):
-        if len(scene_or_mesh.geometry) == 0:
-            mesh = None  # empty scene
-        else:
-            # we lose texture information here
-            mesh = trimesh.util.concatenate(
-                tuple(trimesh.Trimesh(vertices=g.vertices, faces=g.faces)
-                    for g in scene_or_mesh.geometry.values()))
-    else:
-        assert(isinstance(scene_or_mesh, trimesh.Trimesh))
-        mesh = scene_or_mesh
-    return mesh
+    """Bake each scene node into a separate mesh, including shared instances."""
+    if isinstance(scene_or_mesh, trimesh.Trimesh):
+        return scene_or_mesh
+    if not isinstance(scene_or_mesh, trimesh.Scene):
+        raise TypeError("Expected a Trimesh or Scene")
+    # dump() uses the full node-to-world transform and leaves the source intact.
+    parts = [
+        trimesh.Trimesh(vertices=part.vertices, faces=part.faces, process=False)
+        for part in scene_or_mesh.dump()
+    ]
+    return trimesh.util.concatenate(parts) if parts else None

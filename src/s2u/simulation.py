@@ -300,7 +300,7 @@ class ArticulatedObjectManipulationSim(object):
             if mesh_path.startswith('#'): # primitive
                 mesh = trimesh.creation.box(extents=scale, transform=pose)
             else:
-                mesh = trimesh.load(mesh_path)
+                mesh = as_mesh(trimesh.load(mesh_path))
                 mesh.apply_scale(scale)
                 mesh.apply_transform(pose)
             scene.add_geometry(mesh)
@@ -316,7 +316,7 @@ class ArticulatedObjectManipulationSim(object):
                 if mesh_path.startswith('#'): # primitive
                     mesh = trimesh.creation.box(extents=scale, transform=pose)
                 else:
-                    mesh = trimesh.load(mesh_path)
+                    mesh = as_mesh(trimesh.load(mesh_path))
                     mesh.apply_scale(scale)
                     mesh.apply_transform(pose)
                 scene.add_geometry(mesh)

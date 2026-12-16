@@ -74,7 +74,7 @@ def get_labeled_surface_pc(mesh_pose_dict, mobile_links, num_point=2048):
             if mesh_path.startswith('#'): # primitive
                 mesh = trimesh.creation.box(extents=scale, transform=pose)
             else:
-                mesh = trimesh.load(mesh_path)
+                mesh = as_mesh(trimesh.load(mesh_path))
                 mesh.apply_scale(scale)
                 mesh.apply_transform(pose)
             if int(k.split('_')[1]) in mobile_links:

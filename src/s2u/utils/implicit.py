@@ -1,3 +1,4 @@
+from pathlib import Path
 import trimesh
 import numpy as np
 from s2u.utils.libmesh import check_mesh_contains
@@ -63,3 +64,31 @@ def sample_iou_points_occ(mesh_list, bounds, num_point, method, padding=0.1, var
         occ = check_mesh_contains(mesh, points)
         occ_list.append(occ)
     return points.astype(np.float16), occ_list
+
+
+def world_meshes(mesh_pose_dict, asset_root="."):
+    """Return one world-space mesh per occupancy row in saved link order."""
+    meshes = []
+    for key, entries in mesh_pose_dict.items():
+        parts = []
+        for filename, scale, pose in entries:
+            if filename.startswith("#"):
+                mesh = trimesh.creation.box(extents=scale, transform=pose)
+            else:
+                mesh = as_mesh(trimesh.load(Path(asset_root) / filename))
+                if mesh is None:
+                    raise ValueError(f"Empty mesh: {filename}")
+                mesh.apply_scale(scale)
+                mesh.apply_transform(pose)
+            parts.append(mesh)
+        if not parts:
+            raise ValueError(f"No visual geometry for link {key}")
+        meshes.append(trimesh.util.concatenate(parts))
+    return meshes
+
+
+def sample_pose_occupancy(mesh_pose_dict, num_point, method, var, asset_root="."):
+    meshes = world_meshes(mesh_pose_dict, asset_root)
+    bounds = np.array([mesh.bounds for mesh in meshes])
+    whole = np.stack([bounds[:, 0].min(axis=0), bounds[:, 1].max(axis=0)])
+    return sample_iou_points_occ(meshes, whole, num_point, method, var=var)

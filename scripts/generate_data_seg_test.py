@@ -1,6 +1,5 @@
 import os
 import glob
-import trimesh
 import argparse
 from pathlib import Path
 
@@ -15,8 +14,7 @@ import numpy as np
 from s2u.simulation import ArticulatedObjectManipulationSim
 from s2u.utils.axis2transform import axis2transformation
 from s2u.utils.saver import get_mesh_pose_dict_from_world
-from s2u.utils.visual import as_mesh
-from s2u.utils.implicit import sample_iou_points_occ
+from s2u.utils.implicit import sample_pose_occupancy
 from s2u.utils.io import write_data
 
 
@@ -31,61 +29,17 @@ def binary_occ(occ_list, idx):
 
 def sample_occ(sim, num_point, method, var=0.005):
     result_dict = get_mesh_pose_dict_from_world(sim.world, False)
-    obj_name = str(sim.object_urdfs[sim.object_idx])
-    obj_name = '/'.join(obj_name.split('/')[-4:-1])
-    mesh_dict = {}
-    whole_scene = trimesh.Scene()
-    for k, v in result_dict.items():
-        scene = trimesh.Scene()
-        for mesh_path, scale, pose in v:
-            mesh = trimesh.load(mesh_path)
-            mesh.apply_scale(scale)
-            mesh.apply_transform(pose)
-            scene.add_geometry(mesh)
-            whole_scene.add_geometry(mesh)
-        mesh_dict[k] = as_mesh(scene)
-    points_occ, occ_list = sample_iou_points_occ(mesh_dict.values(),
-                                                      whole_scene.bounds,
-                                                      num_point,
-                                                      method,
-                                                      var=var)
-    return points_occ, occ_list
+    return sample_pose_occupancy(result_dict, num_point, method, var)
+
 
 def sample_occ_binary(sim, mobile_links, num_point, method, var=0.005):
     result_dict = get_mesh_pose_dict_from_world(sim.world, False)
-    new_dict = {'0_0': [], '0_1': []}
-    obj_name = str(sim.object_urdfs[sim.object_idx])
-    obj_name = '/'.join(obj_name.split('/')[-4:-1])
-    whole_scene = trimesh.Scene()
-    static_scene = trimesh.Scene()
-    mobile_scene = trimesh.Scene()
-    for k, v in result_dict.items():
-        body_uid, link_index = k.split('_')
-        link_index = int(link_index)
-        if link_index in mobile_links:
-            new_dict['0_1'] += v
-        else:
-            new_dict['0_0'] += v
-        for mesh_path, scale, pose in v:
-            if mesh_path.startswith('#'): # primitive
-                mesh = trimesh.creation.box(extents=scale, transform=pose)
-            else:
-                mesh = trimesh.load(mesh_path)
-                mesh.apply_scale(scale)
-                mesh.apply_transform(pose)
-            if link_index in mobile_links:
-                mobile_scene.add_geometry(mesh)
-            else:
-                static_scene.add_geometry(mesh)
-            whole_scene.add_geometry(mesh)
-    static_mesh = as_mesh(static_scene)
-    mobile_mesh = as_mesh(mobile_scene)
-    points_occ, occ_list = sample_iou_points_occ((static_mesh, mobile_mesh),
-                                                      whole_scene.bounds,
-                                                      num_point,
-                                                      method,
-                                                      var=var)
-    return points_occ, occ_list, new_dict
+    grouped = {"0_0": [], "0_1": []}
+    for key, entries in result_dict.items():
+        link = int(key.rsplit("_", 1)[1])
+        grouped["0_1" if link in mobile_links else "0_0"].extend(entries)
+    points, labels = sample_pose_occupancy(grouped, num_point, method, var)
+    return points, labels, grouped
 
 
 def main(args, obj_idx_list):
