@@ -1,4 +1,4 @@
-# nohup bash scripts/check_data_s2m.sh > log/check_s2m.log 2>&1 &
+# nohup bash scripts/check_data_s2m.sh > logs/check_s2m.log 2>&1 &
 
 python -u scripts/check_s2m_npz.py data/Shape2Motion/faucet_train_1K --expected-count 1000 --expected-source Shape2Motion/faucet/train
 python -u scripts/check_s2m_npz.py data/Shape2Motion/faucet_val_50 --expected-count 50 --expected-source Shape2Motion/faucet/val
